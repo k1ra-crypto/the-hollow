@@ -1,0 +1,638 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>THE HOLLOW — V0.4</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030605;color:#d5ded2;font-family:Arial;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+#missions{
+ position:absolute;top:12px;left:12px;width:190px;
+ background:#050b09d9;border:1px solid #53655888;
+ padding:10px 12px;font-size:11px;line-height:1.8;
+ letter-spacing:.5px;text-shadow:0 1px 3px #000
+}
+#missions strong{letter-spacing:2px;color:#c7d5c9}
+.done{color:#71977a;text-decoration:line-through}
+.pending{color:#c3c9c1}
+#stats{position:absolute;right:12px;top:12px;text-align:right;font-size:11px;line-height:1.9;letter-spacing:1px;text-shadow:0 2px 5px #000}
+#roomName{position:absolute;top:24%;width:100%;text-align:center;font-size:12px;letter-spacing:5px;color:#c5d0c5;opacity:0;transition:opacity .5s}
+#roomName.show{opacity:.8}
+#hint{position:absolute;bottom:13px;width:100%;text-align:center;font-size:11px;color:#a3b1a4;text-shadow:0 2px 4px #000}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#aaa}
+#overlay{position:fixed;inset:0;background:radial-gradient(#101915,#020403 75%);display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:5;padding:20px}
+h1{font-size:clamp(38px,11vw,70px);letter-spacing:9px;margin:0;color:#dce5dc;text-shadow:0 0 25px #8aaf91}
+.sub{color:#78877c;letter-spacing:3px;font-size:11px;margin:14px}
+#overlay p{max-width:300px;line-height:1.7;color:#89958a;font-size:13px}
+button{background:#17221b;color:#dce5dc;border:1px solid #64776a;padding:15px 25px;letter-spacing:2px;margin-top:18px;font-weight:bold;touch-action:none}
+#controls{position:fixed;inset:0;display:none;pointer-events:none;touch-action:none}
+#lookZone{position:absolute;right:0;top:0;width:65%;height:100%;pointer-events:auto;touch-action:none}
+#joy{position:absolute;bottom:22px;left:16px;width:165px;height:165px;border:2px solid #71807588;border-radius:50%;background:#101b1577;pointer-events:auto;touch-action:none;z-index:2}
+#knob{position:absolute;width:64px;height:64px;left:48.5px;top:48.5px;border-radius:50%;background:#a9b9aa77;border:2px solid #aabaaa99;pointer-events:none}
+.action{position:absolute;right:18px;width:72px;height:72px;border-radius:50%;padding:0;margin:0;pointer-events:auto;background:#17221bdd;border:1px solid #899b8d;color:white;font-size:10px;letter-spacing:1px;z-index:3}
+#run{bottom:110px}
+#flash{bottom:28px}
+#use{bottom:192px;display:none}
+#deathScene{position:fixed;inset:0;background:#030303;z-index:10;display:none;align-items:center;justify-content:center;flex-direction:column;color:white;text-align:center}
+#monsterFace{width:min(90vw,390px);height:65vh;max-height:520px;position:relative;display:flex;align-items:center;justify-content:center;transform:scale(.25);opacity:0}
+#monsterFace.scare{animation:lunges .8s cubic-bezier(.1,.8,.2,1) forwards}
+.face{
+ width:85%;height:85%;background:radial-gradient(ellipse,#34302d 0%,#10100f 48%,#020202 75%);
+ border-radius:48% 48% 35% 35%;position:relative;
+ box-shadow:0 0 55px #280606;
+}
+.eyes{position:absolute;top:28%;left:0;width:100%;display:flex;justify-content:space-evenly}
+.eye{width:22px;height:12px;background:#d50000;border-radius:50%;box-shadow:0 0 20px red}
+.mouth{
+ position:absolute;left:15%;top:46%;width:70%;height:34%;
+ background:#050000;border:3px solid #5b1515;
+ border-radius:12% 12% 50% 50%;overflow:hidden;
+}
+.teeth{position:absolute;inset:0;display:flex;justify-content:space-around;flex-wrap:wrap;align-content:space-between}
+.tooth{width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:30px solid #eee8d9;filter:drop-shadow(0 2px 2px #777)}
+.tooth.bottom{transform:rotate(180deg);border-top-color:#cfc9bb}
+#deathText{display:none;font-size:clamp(22px,6vw,36px);letter-spacing:4px}
+#deathSub{font-size:14px;letter-spacing:2px;color:#a5aaa5;margin-top:14px}
+#continue{display:none}
+@keyframes lunges{
+ 0%{transform:scale(.25);opacity:0}
+ 25%{opacity:1}
+ 65%{transform:scale(1.5);opacity:1}
+ 100%{transform:scale(2.8);opacity:0}
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div id="missions">
+  <strong>MISSION OBJECTIVES</strong>
+  <div id="mission1" class="pending">□ Find the keycard</div>
+  <div id="mission2" class="pending">□ Activate a breaker</div>
+  <div id="mission3" class="pending">□ Escape the facility</div>
+  <div id="powerStatus" style="color:#879487;margin-top:5px">POWER: OFF</div>
+ </div>
+ <div id="stats">
+  <div id="health">HEALTH: 100%</div>
+  <div id="battery">BATTERY: 70%</div>
+  <div id="stamina">STAMINA: 100%</div>
+  <div id="lives">LIVES: 5/5</div>
+ </div>
+ <div id="roomName"></div>
+ <div id="cross">+</div>
+ <div id="hint">EXPLORE · FIND THE KEYCARD · SURVIVE</div>
+</div>
+
+<div id="controls">
+ <div id="lookZone"></div>
+ <div id="joy"><div id="knob"></div></div>
+ <button class="action" id="run">SPRINT</button>
+ <button class="action" id="flash">LIGHT: OFF</button>
+ <button class="action" id="use">USE</button>
+</div>
+
+<div id="overlay">
+ <h1>THE HOLLOW</h1>
+ <div class="sub">V0.4 — THE FACILITY</div>
+ <p>You are trapped inside an abandoned research facility.</p>
+ <p>Find the keycard. Restore the power. Find the exit.</p>
+ <p>Something is hunting you.</p>
+ <button id="start">ENTER FACILITY</button>
+ <div class="sub">YOU HAVE FIVE LIVES.</div>
+</div>
+
+<div id="deathScene">
+ <div id="monsterFace">
+  <div class="face">
+   <div class="eyes"><div class="eye"></div><div class="eye"></div></div>
+   <div class="mouth">
+    <div class="teeth" id="teeth"></div>
+   </div>
+  </div>
+ </div>
+ <div id="deathText">YOU DIED</div>
+ <div id="deathSub"></div>
+ <button id="continue">CONTINUE</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d",{alpha:false});
+const W=320,H=180;
+canvas.width=W;canvas.height=H;
+
+const map=[
+"1111111111111111",
+"1000000000000001",
+"1011100111011101",
+"1000100000010001",
+"1000101111010001",
+"1000001000010001",
+"1110101001011101",
+"1000000000000001",
+"1011101110111101",
+"1000001000000001",
+"1001100001100001",
+"1000000000000001",
+"1111111111111111"
+];
+
+const wall=(x,y)=>map[Math.floor(y)]?.[Math.floor(x)]!=="0";
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const normalize=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+const spawn={x:1.5,y:1.5};
+const player={x:spawn.x,y:spawn.y,a:0};
+const monster={x:13.5,y:10.5};
+
+const exit={x:14.5,y:11.5};
+const keycard={x:13.5,y:5.5,collected:false};
+const batteries=[
+ {x:11.5,y:1.5,collected:false},
+ {x:3.5,y:11.5,collected:false}
+];
+const breakers=[
+ {x:6.5,y:1.5,used:false,name:"NORTH BREAKER"},
+ {x:8.5,y:11.5,used:false,name:"SOUTH BREAKER"}
+];
+
+let health=100,battery=70,stamina=100,lives=5;
+let light=false,powerTimer=0;
+let keyFound=false,active=false,dead=false,won=false;
+let keys={},joy={x:0,y:0},look=0;
+let running=false,runHeld=false;
+let last=0,hitTimer=0,roomTimer=0;
+let deathBusy=false;
+
+function resize(){
+ canvas.style.width=innerWidth+"px";
+ canvas.style.height=innerHeight+"px";
+}
+addEventListener("resize",resize);
+resize();
+
+function clearLine(x1,y1,x2,y2){
+ const steps=Math.ceil(Math.hypot(x2-x1,y2-y1)*8);
+ for(let i=1;i<steps;i++){
+  const t=i/steps;
+  if(wall(x1+(x2-x1)*t,y1+(y2-y1)*t))return false;
+ }
+ return true;
+}
+
+function move(obj,dx,dy){
+ if(!wall(obj.x+dx,obj.y))obj.x+=dx;
+ if(!wall(obj.x,obj.y+dy))obj.y+=dy;
+}
+
+function draw(){
+ const image=ctx.createImageData(W,H);
+ const p=image.data;
+ const fov=1.05;
+ const flashlight=light&&battery>0;
+ const facilityLit=powerTimer>0;
+
+ for(let x=0;x<W;x++){
+  const angle=player.a+(x/W-.5)*fov;
+  const rx=Math.cos(angle),ry=Math.sin(angle);
+  let d=0,hit=false,side=0;
+
+  while(d<18&&!hit){
+   d+=.035;
+   const tx=player.x+rx*d,ty=player.y+ry*d;
+   if(wall(tx,ty)){
+    hit=true;
+    side=(Math.floor(tx)!==Math.floor(tx-rx*.035))?0:1;
+   }
+  }
+
+  d=Math.max(.05,d*Math.cos(angle-player.a));
+  const wallH=Math.min(H*2,H/d);
+  const top=Math.floor(H/2-wallH/2);
+  const bottom=Math.floor(H/2+wallH/2);
+  const brightness=clamp(1-d/12,0,1);
+  const edge=side===0?.8:1;
+  const angleDiff=Math.abs(normalize(angle-player.a));
+
+  const beam=flashlight
+   ?.12+1.35*Math.pow(clamp(1-angleDiff/.62,0,1),2)
+   :0;
+  const ambient=facilityLit?.35:.045;
+  const b=brightness*edge*(ambient+beam);
+
+  for(let y=0;y<H;y++){
+   const i=(y*W+x)*4;
+   if(y<top){
+    p[i]=2;p[i+1]=4;p[i+2]=3;
+   }else if(y<bottom){
+    p[i]=Math.floor(25*b+3);
+    p[i+1]=Math.floor(45*b+4);
+    p[i+2]=Math.floor(34*b+3);
+   }else{
+    const floorDist=H/(2*(y-H/2)+.001);
+    const fb=clamp(1-floorDist/10,0,1);
+    const floorLight=facilityLit?.4:.04;
+    p[i]=2+fb*8*floorLight;
+    p[i+1]=4+fb*12*floorLight;
+    p[i+2]=3+fb*8*floorLight;
+   }
+   p[i+3]=255;
+  }
+ }
+
+ ctx.putImageData(image,0,0);
+
+ // Flashlight glow
+ if(flashlight){
+  const glow=ctx.createRadialGradient(W/2,H*.52,3,W/2,H*.52,H*.65);
+  glow.addColorStop(0,"rgba(185,220,180,.12)");
+  glow.addColorStop(.45,"rgba(130,180,140,.04)");
+  glow.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=glow;
+  ctx.fillRect(0,0,W,H);
+ }
+
+ // Facility power lighting
+ if(facilityLit){
+  ctx.fillStyle="rgba(180,210,175,.025)";
+  ctx.fillRect(0,0,W,H);
+ }
+
+ drawMonster();
+
+ const darkness=ctx.createRadialGradient(W/2,H/2,15,W/2,H/2,H*.8);
+ darkness.addColorStop(0,"rgba(0,0,0,0)");
+ darkness.addColorStop(1,"rgba(0,0,0,.72)");
+ ctx.fillStyle=darkness;
+ ctx.fillRect(0,0,W,H);
+}
+
+function drawMonster(){
+ const dx=monster.x-player.x,dy=monster.y-player.y;
+ const d=Math.hypot(dx,dy);
+ const angle=normalize(Math.atan2(dy,dx)-player.a);
+ if(Math.abs(angle)>.75)return;
+ if(!clearLine(player.x,player.y,monster.x,monster.y))return;
+
+ const sx=(.5+angle/1.05)*W;
+ const size=clamp(H/d*.85,4,H*1.8);
+
+ ctx.fillStyle="#050706";
+ ctx.beginPath();
+ ctx.ellipse(sx,H/2,size*.19,size*.48,0,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#a00000";
+ ctx.fillRect(sx-size*.1,H/2-size*.25,size*.055,size*.035);
+ ctx.fillRect(sx+size*.04,H/2-size*.25,size*.055,size*.035);
+}
+
+function collectItems(){
+ if(!keycard.collected&&distance(player,keycard)<.65){
+  keycard.collected=true;
+  keyFound=true;
+  updateMissions();
+  showHint("KEYCARD ACQUIRED");
+ }
+
+ for(const item of batteries){
+  if(!item.collected&&distance(player,item)<.65){
+   item.collected=true;
+   battery=Math.min(100,battery+45);
+   showHint("BATTERY FOUND: +45%");
+  }
+ }
+}
+
+function nearestBreaker(){
+ let best=null,bestDist=1.3;
+ for(const b of breakers){
+  const d=distance(player,b);
+  if(d<bestDist){best=b;bestDist=d;}
+ }
+ return best;
+}
+
+function useBreaker(){
+ const b=nearestBreaker();
+ if(!b)return;
+
+ if(b.used){
+  showHint("BREAKER ALREADY ACTIVATED");
+  return;
+ }
+
+ b.used=true;
+ powerTimer=15;
+ updateMissions();
+ showHint("POWER RESTORED — 15 SECONDS");
+}
+
+function updateMissions(){
+ const m1=document.getElementById("mission1");
+ const m2=document.getElementById("mission2");
+ const m3=document.getElementById("mission3");
+
+ m1.textContent=keyFound?"✓ Keycard acquired":"□ Find the keycard";
+ m1.className=keyFound?"done":"pending";
+
+ const breakerDone=breakers.some(b=>b.used);
+ m2.textContent=breakerDone?"✓ Breaker activated":"□ Activate a breaker";
+ m2.className=breakerDone?"done":"pending";
+
+ m3.textContent=keyFound?"□ Reach the exit":"□ Escape the facility";
+ m3.className="pending";
+}
+
+function showHint(text){
+ const h=document.getElementById("hint");
+ h.textContent=text;
+ roomTimer=2.5;
+}
+
+function currentRoom(){
+ const x=player.x,y=player.y;
+ if(y<2.5)return "NORTH WING";
+ if(x>11&&y<6)return "RESEARCH ROOM";
+ if(y>9.5)return "LOWER WING";
+ if(x<5&&y<9)return "STORAGE SECTION";
+ return "CENTRAL CORRIDOR";
+}
+
+let lastRoom="";
+function updateRoom(){
+ const name=currentRoom();
+ if(name!==lastRoom){
+  lastRoom=name;
+  const el=document.getElementById("roomName");
+  el.textContent=name;
+  el.classList.add("show");
+  setTimeout(()=>el.classList.remove("show"),1800);
+ }
+}
+
+function update(dt){
+ if(!active||dead||won)return;
+
+ let forward=0,strafe=0;
+ if(keys.KeyW||keys.ArrowUp)forward++;
+ if(keys.KeyS||keys.ArrowDown)forward--;
+ if(keys.KeyD)strafe++;
+ if(keys.KeyA)strafe--;
+
+ forward-=joy.y;
+ strafe+=joy.x;
+
+ player.a+=look;
+ look=0;
+ if(keys.ArrowLeft)player.a-=dt*1.8;
+ if(keys.ArrowRight)player.a+=dt*1.8;
+
+ running=(keys.ShiftLeft||keys.ShiftRight||runHeld)&&stamina>0;
+ const speed=running?2.8:1.65;
+
+ if(running)stamina=Math.max(0,stamina-dt*24);
+ else stamina=Math.min(100,stamina+dt*13);
+
+ const mag=Math.hypot(forward,strafe);
+ if(mag>1){forward/=mag;strafe/=mag;}
+
+ const dx=(Math.cos(player.a)*forward-Math.sin(player.a)*strafe)*speed*dt;
+ const dy=(Math.sin(player.a)*forward+Math.cos(player.a)*strafe)*speed*dt;
+ move(player,dx,dy);
+
+ if(light&&battery>0){
+  battery=Math.max(0,battery-dt*.65);
+  if(battery<=0)setLight(false);
+ }
+
+ if(powerTimer>0){
+  powerTimer=Math.max(0,powerTimer-dt);
+ }
+ document.getElementById("powerStatus").textContent=
+  powerTimer>0?"POWER: ON — "+Math.ceil(powerTimer)+"s":"POWER: OFF";
+
+ collectItems();
+ updateRoom();
+
+ const b=nearestBreaker();
+ document.getElementById("use").style.display=b?"block":"none";
+
+ const md=distance(player,monster);
+ if(md<10&&clearLine(player.x,player.y,monster.x,monster.y)){
+  const a=Math.atan2(player.y-monster.y,player.x-monster.x);
+  const ms=md<3?1.15:.72;
+  move(monster,Math.cos(a)*ms*dt,Math.sin(a)*ms*dt);
+ }
+
+ if(md<.65){
+  hitTimer-=dt;
+  if(hitTimer<=0){
+   health-=12;
+   hitTimer=1.1;
+  }
+ }else hitTimer=0;
+
+ if(health<=0)triggerDeath();
+
+ if(keyFound&&distance(player,exit)<.7){
+  won=true;
+  showEnd("YOU ESCAPED","You made it out of the facility.");
+ }
+
+ if(roomTimer>0){
+  roomTimer-=dt;
+  if(roomTimer<=0)document.getElementById("hint").textContent=
+   "EXPLORE · FIND THE KEYCARD · SURVIVE";
+ }
+}
+
+function setLight(value){
+ light=Boolean(value)&&battery>0;
+ const btn=document.getElementById("flash");
+ btn.textContent=light?"LIGHT: ON":"LIGHT: OFF";
+ btn.style.borderColor=light?"#b4d9a8":"#899b8d";
+}
+
+function hud(){
+ document.getElementById("health").textContent="HEALTH: "+Math.ceil(health)+"%";
+ document.getElementById("battery").textContent="BATTERY: "+Math.ceil(battery)+"%";
+ document.getElementById("stamina").textContent="STAMINA: "+Math.ceil(stamina)+"%";
+ document.getElementById("lives").textContent="LIVES: "+lives+"/5";
+}
+
+function triggerDeath(){
+ if(deathBusy||dead||won)return;
+ deathBusy=true;
+ active=false;
+ lives--;
+ setLight(false);
+
+ const scene=document.getElementById("deathScene");
+ const face=document.getElementById("monsterFace");
+ const text=document.getElementById("deathText");
+ const sub=document.getElementById("deathSub");
+ const btn=document.getElementById("continue");
+
+ scene.style.display="flex";
+ face.style.display="flex";
+ face.classList.remove("scare");
+ void face.offsetWidth;
+ face.classList.add("scare");
+
+ text.style.display="none";
+ btn.style.display="none";
+ sub.textContent="";
+
+ // After the lunge, the screen goes black.
+ setTimeout(()=>{
+  face.style.display="none";
+  text.style.display="block";
+  text.textContent="YOU DIED";
+  sub.textContent=lives>0?lives+"/5 LIVES LEFT":"NO LIVES LEFT";
+  if(lives>0){
+   btn.style.display="block";
+   btn.textContent="CONTINUE";
+  }else{
+   btn.style.display="block";
+   btn.textContent="GAME OVER — RESTART";
+  }
+ },900);
+}
+
+document.getElementById("continue").addEventListener("click",()=>{
+ if(lives<=0){
+  location.reload();
+  return;
+ }
+
+ document.getElementById("deathScene").style.display="none";
+ player.x=spawn.x;
+ player.y=spawn.y;
+ player.a=0;
+ monster.x=13.5;
+ monster.y=10.5;
+ health=100;
+ stamina=100;
+ hitTimer=0;
+ active=true;
+ deathBusy=false;
+ last=performance.now();
+});
+
+function showEnd(title,subtitle){
+ active=false;
+ document.getElementById("overlay").style.display="flex";
+ document.getElementById("overlay").innerHTML=
+ `<h1>${title}</h1><div class="sub">${subtitle}</div><button onclick="location.reload()">PLAY AGAIN</button>`;
+ document.getElementById("controls").style.display="none";
+}
+
+function loop(time){
+ const dt=Math.min((time-last)/1000,.04);
+ last=time;
+ if(active){
+  update(dt);
+  draw();
+  hud();
+ }
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Keyboard
+addEventListener("keydown",e=>{
+ keys[e.code]=true;
+ if(e.code==="KeyF"&&!e.repeat)setLight(!light);
+ if(e.code==="KeyE"&&!e.repeat)useBreaker();
+});
+addEventListener("keyup",e=>keys[e.code]=false);
+
+// Flashlight
+document.getElementById("flash").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ setLight(!light);
+});
+
+// Breaker interaction
+document.getElementById("use").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ useBreaker();
+});
+
+// Sprint
+const runButton=document.getElementById("run");
+runButton.addEventListener("pointerdown",e=>{
+ e.preventDefault();runHeld=true;
+});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+ runButton.addEventListener(ev,()=>runHeld=false);
+});
+
+// Joystick
+const joyEl=document.getElementById("joy");
+const knob=document.getElementById("knob");
+let joyPointer=null;
+
+joyEl.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ joyPointer=e.pointerId;
+ joyEl.setPointerCapture(e.pointerId);
+ joyMove(e);
+});
+joyEl.addEventListener("pointermove",e=>{
+ if(e.pointerId===joyPointer)joyMove(e);
+});
+function joyMove(e){
+ const r=joyEl.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+ const max=r.width*.32,len=Math.hypot(dx,dy);
+ if(len>max){dx=dx/len*max;dy=dy/len*max;}
+ joy.x=dx/max;joy.y=dy/max;
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function joyEnd(){
+ joy.x=0;joy.y=0;joyPointer=null;
+ knob.style.transform="";
+}
+["pointerup","pointercancel"].forEach(ev=>joyEl.addEventListener(ev,joyEnd));
+
+// Independent look controls
+const lookZone=document.getElementById("lookZone");
+let lookPointer=null,lastX=0;
+lookZone.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ lookPointer=e.pointerId;
+ lastX=e.clientX;
+ lookZone.setPointerCapture(e.pointerId);
+});
+lookZone.addEventListener("pointermove",e=>{
+ if(e.pointerId!==lookPointer)return;
+ const dx=e.clientX-lastX;
+ lastX=e.clientX;
+ look+=dx*.0045;
+});
+["pointerup","pointercancel"].forEach(ev=>{
+ lookZone.addEventListener(ev,()=>lookPointer=null);
+});
+
+// Start
+document.getElementById("start").addEventListener("click",()=>{
+ document.getElementById("overlay").style.display="none";
+ document.getElementById("controls").style.display="block";
+ active=true;
+ last=performance.now();
+ setLight(false);
+ updateMissions();
+});
+</script>
+</body>
+  </html>
+  
